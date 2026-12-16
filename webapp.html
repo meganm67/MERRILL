@@ -1,0 +1,165 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic Tac Toe | Megan’s Games</title>
+<style>
+* { box-sizing:border-box }
+:root { --ink:#522037; --berry:#b32c58; --blue:#285b77; --paper:#fffbf2 }
+body {
+    margin:0; color:var(--ink); font: 16px Arial,sans-serif;
+    background-color:#fbe3e6;
+    background-image:linear-gradient(90deg,#ffffff42 50%,transparent 50%),linear-gradient(#ffffff42 50%,transparent 50%);
+    background-size:42px 42px;
+}
+main { width:min(92%, 460px); margin:auto; padding:clamp(20px,4vh,48px) 0; text-align:center }
+h1 { margin:0 0 16px; font: bold clamp(42px,11vw,72px)/1 Georgia,serif; letter-spacing:-.065em }
+h1 em { color:var(--berry) }
+.eyebrow { margin:0 0 10px; font:bold 12px Arial; text-transform:uppercase; letter-spacing:.22em }
+.eyebrow::before,.eyebrow::after { content:"✦"; color:var(--berry); margin:0 12px }
+button, select { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation }
+button { border:0; background:none }
+:focus-visible { outline:3px solid var(--blue); outline-offset:3px }
+select { border:1px solid #dcb2b9; border-radius:24px; background:var(--paper); padding:8px 16px; font-size:14px }
+.game { margin:18px auto; padding:clamp(14px,4vw,26px); background:var(--paper); border:1px solid #dcb2b9; border-radius:30px; box-shadow:0 6px #e7bdc6,0 16px 32px #6f23321a }
+.scores { display:flex; gap:12px }
+.score { flex:1; display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-radius:16px; font-weight:bold; font-size:14px; gap:5px }
+.score b { font: bold 28px Georgia }
+.x { color:var(--berry); background:#fce0e6 }
+.o { color:var(--blue); background:#dfeef2 }
+.score.active { box-shadow:inset 0 0 0 2px currentColor }
+#status { font: bold 20px/1.3 Georgia,serif; margin:18px 0 }
+#board { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(100%,46vh); margin:auto }
+.cell { display:grid; place-items:center; padding:0; aspect-ratio:1; border-radius:17px; background:#f5e9dd; box-shadow:inset 0 -3px #5420310a }
+.cell:disabled { cursor:default; opacity:1 }
+.cell.win { background:#ffe197 }
+@media (hover:hover) { .cell:enabled:hover { background:#f8d1d9 } }
+svg { width:60%; height:60%; fill:none; stroke:currentColor; stroke-width:10; stroke-linecap:round }
+@media (prefers-reduced-motion:no-preference) { svg { animation:pop .2s ease-out } }
+@keyframes pop { from { transform:scale(.55); opacity:.3 } }
+#next { background:var(--ink); color:white; font-weight:bold; padding:13px 26px; border-radius:30px; margin-top:18px }
+footer { display:flex; justify-content:space-between; align-items:center; padding:6px 12px; font-size:14px }
+footer a,footer button { color:var(--ink); padding:8px 0; text-decoration:underline; text-underline-offset:4px }
+</style>
+</head>
+<body>
+<main>
+    <p class="eyebrow">Best of five</p>
+    <h1>Tic <em>Tac</em> Toe</h1>
+    <select id="mode" aria-label="Game mode (starts a new match)">
+        <option value="cpu">Play against computer</option>
+        <option value="local">Two players</option>
+    </select>
+    <div class="game">
+        <div class="scores">
+            <div class="score x"><span id="xLabel"></span><b id="xScore">0</b></div>
+            <div class="score o"><span id="oLabel"></span><b id="oScore">0</b></div>
+        </div>
+        <p id="status" role="status"></p>
+        <div id="board" role="group" aria-label="Tic tac toe board"></div>
+        <button id="next" hidden>Next round</button>
+    </div>
+    <small>First to 3 wins. Draws replay the round.</small>
+    <footer><a href="fromscratch.html">← Megan’s Favorites</a><button id="reset">Restart match</button></footer>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const mode = get('mode'), next = get('next'), board = get('board');
+const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const marks = {
+    X: '<path d="M15 15L65 65M65 15L15 65"/>',
+    O: '<circle cx="40" cy="40" r="28"/>'
+};
+let grid, score, turn, starter, finished, timer;
+const cells = Array.from({length:9}, (_, i) => {
+    const cell = document.createElement('button');
+    cell.className = 'cell';
+    cell.onclick = () => { if (!computerTurn()) play(i); };
+    board.append(cell);
+    return cell;
+});
+function computerTurn() { return mode.value === 'cpu' && turn === 'O'; }
+function other(mark) { return mark === 'X' ? 'O' : 'X'; }
+function nameOf(mark) {
+    if (mode.value === 'local') return 'Player ' + mark;
+    return mark === 'X' ? 'You' : 'Computer';
+}
+function restart() {
+    score = { X:0, O:0 };
+    starter = 'X';
+    get('xLabel').textContent = mode.value === 'cpu' ? 'You · X' : 'Player X';
+    get('oLabel').textContent = mode.value === 'cpu' ? 'Computer · O' : 'Player O';
+    startRound();
+}
+function startRound() {
+    clearTimeout(timer);
+    grid = Array(9).fill('');
+    turn = starter;
+    finished = false;
+    next.hidden = true;
+    cells.forEach(cell => {
+        cell.replaceChildren();
+        cell.className = 'cell';
+    });
+    update();
+}
+function update(result) {
+    const round = score.X + score.O + 1;
+    const prompt = mode.value === 'local' ? nameOf(turn) + ' to play' :
+        computerTurn() ? 'Computer is thinking…' : 'Your turn';
+    get('status').textContent = result || 'Round ' + round + ' · ' + prompt;
+    for (const mark of ['X','O']) {
+        const counter = get(mark.toLowerCase() + 'Score');
+        counter.textContent = score[mark];
+        counter.parentElement.classList.toggle('active', !finished && turn === mark);
+    }
+    cells.forEach((cell,i) => {
+        cell.disabled = finished || computerTurn() || !!grid[i];
+        cell.setAttribute('aria-label','Row ' + (Math.floor(i/3)+1) + ', column ' + (i%3+1) + ', ' + (grid[i] || 'empty'));
+    });
+    if (!finished && computerTurn()) timer = setTimeout(() => play(chooseMove()), 480);
+}
+function chooseMove() {
+    // Take an immediate win or block one before choosing a positional move.
+    for (const mark of ['O','X']) {
+        for (const line of lines) {
+            const empty = line.find(i => !grid[i]);
+            if (empty !== undefined && line.filter(i => grid[i] === mark).length === 2) return empty;
+        }
+    }
+    const open = grid.map((mark,i) => mark ? -1 : i).filter(i => i >= 0);
+    if (!grid[4] && Math.random() < .7) return 4;
+    return open[Math.floor(Math.random()*open.length)];
+}
+function play(i) {
+    if (finished || grid[i]) return;
+    grid[i] = turn;
+    cells[i].classList.add(turn.toLowerCase());
+    cells[i].innerHTML = '<svg viewBox="0 0 80 80" aria-hidden="true">' + marks[turn] + '</svg>';
+    const line = lines.find(row => row.every(n => grid[n] === turn));
+    if (!line && grid.includes('')) {
+        turn = other(turn);
+        update();
+        return;
+    }
+    finished = true;
+    starter = other(starter);
+    if (line) {
+        score[turn]++;
+        line.forEach(n => cells[n].classList.add('win'));
+    }
+    const champion = score[turn] === 3;
+    const winner = nameOf(turn);
+    const message = winner + (winner === 'You' ? ' win' : ' wins') + (champion ? ' the match!' : ' the round!');
+    update(line ? message : 'Draw! Replay this round.');
+    next.textContent = champion ? 'Play again' : line ? 'Next round' : 'Replay round';
+    next.onclick = champion ? restart : startRound;
+    next.hidden = false;
+}
+mode.onchange = restart;
+get('reset').onclick = restart;
+restart();
+</script>
+</body>
+</html>
